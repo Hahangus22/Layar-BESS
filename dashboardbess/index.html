@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BESS 10kW Real-time Telemetry Dashboard</title>
+    <meta name="description" content="Real-time monitoring dashboard for Battery Energy Storage System (BESS) 10kW using MQTT.">
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts for Modern Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+    <!-- Paho MQTT library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js" type="text/javascript"></script>
+</head>
+<body>
+    <!-- Top Premium Navbar -->
+    <header class="app-header">
+        <div class="header-logo">
+            <span class="logo-icon">⚡</span>
+            <h1>BESS 10kW <span class="accent-text">Telemetry</span></h1>
+        </div>
+        <div class="header-status">
+            <div id="mqtt-status-badge" class="status-badge disconnected">
+                <span class="pulse-dot"></span>
+                <span id="mqtt-status-text">MQTT Disconnected</span>
+            </div>
+            <div id="bess-status-badge" class="status-badge offline">
+                <span class="pulse-dot"></span>
+                <span id="bess-status-text">BESS Offline</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="dashboard-container">
+        <!-- Connection Settings Bar (Expandable) -->
+        <section class="settings-card collapsed" id="settings-card">
+            <div class="settings-header" onclick="toggleSettings()">
+                <h2>⚙️ Connection Settings</h2>
+                <span id="settings-toggle-icon">▼</span>
+            </div>
+            <div class="settings-body">
+                <form id="mqtt-config-form" onsubmit="saveAndReconnect(event)">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="mqtt-host">MQTT WS Host</label>
+                            <input type="text" id="mqtt-host" value="mqtt.elbisolo.id" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="mqtt-port">WS Port (Websocket)</label>
+                            <input type="number" id="mqtt-port" value="8883" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="mqtt-path">WS Path</label>
+                            <input type="text" id="mqtt-path" value="">
+                        </div>
+                        <div class="form-group">
+                            <label for="mqtt-ssl">Use SSL/TLS</label>
+                            <select id="mqtt-ssl">
+                                <option value="false">No (ws://)</option>
+                                <option value="true">Yes (wss://)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="mqtt-user">Username</label>
+                            <input type="text" id="mqtt-user" value="dev">
+                        </div>
+                        <div class="form-group">
+                            <label for="mqtt-pass">Password</label>
+                            <input type="password" id="mqtt-pass" value="administrator">
+                        </div>
+                        <div class="form-group wide">
+                            <label for="mqtt-topic">Subscribe Topic</label>
+                            <input type="text" id="mqtt-topic" value="BESS-10KW/sensor-dev" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-connect">Save & Connect</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- Disconnect Overlay / Warning -->
+        <div id="bess-disconnect-overlay" class="disconnect-overlay active">
+            <div class="overlay-content">
+                <div class="warning-icon">⚠️</div>
+                <h2>BESS DISCONNECT</h2>
+                <p>No telemetry data received from the BESS unit. Waiting for data...</p>
+                <div class="spinner"></div>
+            </div>
+        </div>
+
+        <!-- Dashboard Content Grid -->
+        <div class="dashboard-grid">
+            
+            <!-- Metadata & Network Card -->
+            <section class="card device-info-card">
+                <h3>System Information</h3>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="label">Device ID</span>
+                        <span id="val-device-id" class="value">N/A</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">Hardware</span>
+                        <span id="val-hw" class="value">N/A</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">Network</span>
+                        <span id="val-net" class="value">N/A</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">Last Updated</span>
+                        <span id="val-last-updated" class="value">N/A</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Main Battery Gauges -->
+            <section class="card main-metrics-card">
+                <h3>Battery Status</h3>
+                <div class="metrics-row">
+                    <!-- SOC Gauge -->
+                    <div class="gauge-container">
+                        <div class="circular-gauge" id="soc-gauge">
+                            <svg viewBox="0 0 100 100">
+                                <circle class="bg" cx="50" cy="50" r="45"></circle>
+                                <circle class="fg" id="soc-progress" cx="50" cy="50" r="45" style="stroke-dasharray: 283; stroke-dashoffset: 283;"></circle>
+                            </svg>
+                            <div class="gauge-value-box">
+                                <span id="val-soc" class="large-value">0</span>
+                                <span class="unit">%</span>
+                                <span class="sub-label">SOC</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SOH Gauge -->
+                    <div class="gauge-container">
+                        <div class="circular-gauge" id="soh-gauge">
+                            <svg viewBox="0 0 100 100">
+                                <circle class="bg" cx="50" cy="50" r="45"></circle>
+                                <circle class="fg" id="soh-progress" cx="50" cy="50" r="45" style="stroke-dasharray: 283; stroke-dashoffset: 283;"></circle>
+                            </svg>
+                            <div class="gauge-value-box">
+                                <span id="val-soh" class="large-value">0</span>
+                                <span class="unit">%</span>
+                                <span class="sub-label">SOH</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Electrical Specs -->
+                    <div class="specs-grid">
+                        <div class="spec-item">
+                            <span class="icon">🔌</span>
+                            <div class="spec-text">
+                                <span class="label">Pack Voltage</span>
+                                <span class="value"><span id="val-vpack">0.00</span> <span class="unit">V</span></span>
+                            </div>
+                        </div>
+                        <div class="spec-item">
+                            <span class="icon">⚡</span>
+                            <div class="spec-text">
+                                <span class="label">Pack Current</span>
+                                <span class="value"><span id="val-ipack">0.00</span> <span class="unit">A</span></span>
+                            </div>
+                        </div>
+                        <div class="spec-item">
+                            <span class="icon">🔥</span>
+                            <div class="spec-text">
+                                <span class="label">Power Output</span>
+                                <span class="value"><span id="val-power">0.00</span> <span class="unit">kW</span></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Temperature Card -->
+            <section class="card temps-card">
+                <h3>Temperature Sensors</h3>
+                <div class="temps-grid" id="temps-container">
+                    <div class="temp-box">
+                        <span class="temp-label">Sensor 1</span>
+                        <span class="temp-val" id="val-temp-1">--°C</span>
+                    </div>
+                    <div class="temp-box">
+                        <span class="temp-label">Sensor 2</span>
+                        <span class="temp-val" id="val-temp-2">--°C</span>
+                    </div>
+                    <div class="temp-box">
+                        <span class="temp-label">Sensor 3</span>
+                        <span class="temp-val" id="val-temp-3">--°C</span>
+                    </div>
+                    <div class="temp-box">
+                        <span class="temp-label">Sensor 4</span>
+                        <span class="temp-val" id="val-temp-4">--°C</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Location & GNSS Card -->
+            <section class="card location-card">
+                <h3>GNSS Location</h3>
+                <div class="location-layout">
+                    <div class="loc-details">
+                        <div class="loc-item">
+                            <span class="label">Latitude</span>
+                            <span id="val-lat" class="value">0.0000000</span>
+                        </div>
+                        <div class="loc-item">
+                            <span class="label">Longitude</span>
+                            <span id="val-long" class="value">0.0000000</span>
+                        </div>
+                        <div class="loc-item">
+                            <span class="label">Altitude</span>
+                            <span id="val-alt" class="value">0 m</span>
+                        </div>
+                        <div class="loc-item">
+                            <span class="label">Speed</span>
+                            <span id="val-speed" class="value">0 km/h</span>
+                        </div>
+                    </div>
+                    <div class="accuracy-box">
+                        <span class="title">Accuracy Dilution (DOP)</span>
+                        <div class="dop-row">
+                            <div class="dop-item">
+                                <span class="lbl">PDOP</span>
+                                <span id="val-pdop" class="val">--</span>
+                            </div>
+                            <div class="dop-item">
+                                <span class="lbl">HDOP</span>
+                                <span id="val-hdop" class="val">--</span>
+                            </div>
+                            <div class="dop-item">
+                                <span class="lbl">VDOP</span>
+                                <span id="val-vdop" class="val">--</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Cell Voltages Card (Full Width) -->
+            <section class="card cells-card">
+                <div class="cells-header">
+                    <h3>Cell Voltages (16 Cells)</h3>
+                    <div class="cells-summary-stats">
+                        <span>Min: <strong id="val-cell-min">0.000 V</strong></span>
+                        <span>Max: <strong id="val-cell-max">0.000 V</strong></span>
+                        <span>Delta: <strong id="val-cell-delta">0 mV</strong></span>
+                    </div>
+                </div>
+                <div class="cells-grid" id="cells-container">
+                    <!-- 16 cells will be generated here by JavaScript -->
+                    <div class="cell-box placeholder">Loading cells...</div>
+                </div>
+            </section>
+
+            <!-- Raw JSON Payload Card -->
+            <section class="card raw-json-card">
+                <div class="raw-header">
+                    <h3>Raw MQTT Payload</h3>
+                    <button class="btn-copy" onclick="copyRawJson()">Copy JSON</button>
+                </div>
+                <pre id="val-raw-json">Waiting for telemetry data...</pre>
+            </section>
+
+        </div>
+    </main>
+
+    <footer class="app-footer">
+        <p>BESS 10kW IoT Web Console &bull; Connected to <span id="footer-broker-url">mqtt.elbisolo.id</span></p>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>

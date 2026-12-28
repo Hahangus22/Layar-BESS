@@ -1,0 +1,50 @@
+============================================================
+PROJECT PINOUT REFERENCE (REVISED - TOUCHSCREEN REMOVED)
+============================================================
+
+1. 8-Bit Parallel TFT Display (ILI9488)
+---------------------------------------
+These pins are dedicated to the parallel interface of the screen.
+* TFT_CS   : 33  (LCD Chip Select)
+* TFT_DC   : 15  (LCD Register Select / Command-Data)
+* TFT_RST  : 32  (LCD Reset)
+* TFT_WR   : 4   (LCD Write Control)
+* TFT_RD   : VCC (LCD Read - permanently tied to VCC)
+
+Data bus pins:
+* TFT_D0   : 12
+* TFT_D1   : 13
+* TFT_D2   : 26
+* TFT_D3   : 25
+* TFT_D4   : 17
+* TFT_D5   : 16
+* TFT_D6   : 27
+* TFT_D7   : 14
+
+*Note: The touchscreen is completely disabled and removed. The pins above are used strictly for driving the parallel TFT.*
+
+
+2. Physical Navigation Buttons
+-----------------------------
+Used for menu navigation and user interaction in place of the touchscreen:
+* PIN_BUTTON_ENTER : 18  (Select/Navigate inside pages)
+* PIN_BUTTON_BACK  : 5   (Go back/Cancel)
+* PIN_BUTTON_UP    : 19  (Move selection up)
+* PIN_BUTTON_DOWN  : 23  (Move selection down)
+
+
+3. BMS RS485 / Modbus (USART2)
+-----------------------------
+Serial interface for communicating with the battery BMS:
+* RS485_TX   : 21
+* RS485_RX   : 35
+* RS485_RE_DE: 2   (Direction Control - Receiver/Driver Enable)
+
+
+4. Free & Available Pins (For CAN Bus)
+--------------------------------------
+The following pins on the ESP32 DevKit V1 are completely unused by the display, buttons, or RS485, and are free to be used:
+* GPIO 22  : Full Input/Output (Recommended for CAN TX)
+* GPIO 34  : Input-only pin (Recommended for CAN RX)
+* GPIO 36  : Input-only pin (VP)
+* GPIO 39  : Input-only pin (VN)
